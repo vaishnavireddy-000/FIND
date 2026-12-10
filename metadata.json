@@ -1,0 +1,6 @@
+{
+  "name": "FINDIT AI",
+  "description": "An intelligent Lost & Found platform that connects lost belongings with their rightful owners through AI-powered image recognition and smart matching.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

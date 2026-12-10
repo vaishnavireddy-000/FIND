@@ -1,0 +1,258 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public display profile for a FINDIT AI member.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "avatar": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["member", "moderator", "admin"] },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended", "flagged"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "role", "accountStatus", "createdAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII and notification preferences for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "preferredContact": { "type": "string", "enum": ["in_app", "email"] },
+        "emailNotifications": { "type": "boolean" },
+        "matchAlerts": { "type": "boolean" },
+        "verificationAlerts": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "preferredContact", "updatedAt"]
+    },
+    "Item": {
+      "title": "Item",
+      "description": "Publicly safe lost or found item report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userDisplayName": { "type": "string", "maxLength": 100 },
+        "itemType": { "type": "string", "enum": ["lost", "found"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 2500 },
+        "category": { "type": "string", "maxLength": 60 },
+        "color": { "type": "string", "maxLength": 60 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "distinctiveFeatures": { "type": "string", "maxLength": 600 },
+        "location": { "type": "string", "maxLength": 200 },
+        "city": { "type": "string", "maxLength": 100 },
+        "state": { "type": "string", "maxLength": 100 },
+        "country": { "type": "string", "maxLength": 100 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "eventDate": { "type": "string", "maxLength": 20 },
+        "eventTime": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["open", "matched", "verifying", "recovered", "closed", "flagged"] },
+        "publicListing": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "itemType", "title", "description", "category", "location", "eventDate", "status", "publicListing", "createdAt", "updatedAt"]
+    },
+    "ItemSecret": {
+      "title": "ItemSecret",
+      "description": "Confidential identifying marks, serials, and custody storage location.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serialNumber": { "type": "string", "maxLength": 120 },
+        "documentNumber": { "type": "string", "maxLength": 120 },
+        "walletContents": { "type": "string", "maxLength": 500 },
+        "privateMarks": { "type": "string", "maxLength": 600 },
+        "custodyStatus": { "type": "string", "maxLength": 120 },
+        "exactStorageLocation": { "type": "string", "maxLength": 300 },
+        "contactPreference": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "userId", "updatedAt"]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "AI-scored compatibility record between a lost item and a found item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lostItemId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "foundItemId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lostOwnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "foundOwnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "overallScore": { "type": "number" },
+        "classification": { "type": "string", "enum": ["Very Strong Match", "Strong Match", "Possible Match", "Low Confidence"] },
+        "matchStatus": { "type": "string", "enum": ["pending", "accepted", "rejected", "verifying", "verified", "reported"] },
+        "explanation": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "lostItemId", "foundItemId", "lostOwnerId", "foundOwnerId", "overallScore", "classification", "matchStatus", "createdAt", "updatedAt"]
+    },
+    "Verification": {
+      "title": "Verification",
+      "description": "Ownership verification workflow status and non-PII AI review summary.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "claimantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "finderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "verificationStatus": { "type": "string", "enum": ["Not Started", "Pending", "Additional Information Required", "Under Review", "Verified", "Rejected"] },
+        "aiSummary": { "type": "string", "maxLength": 1000 },
+        "adminDecision": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "matchId", "claimantId", "finderId", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "ClaimantSecret": {
+      "title": "ClaimantSecret",
+      "description": "Private ownership proof answers visible only to the claimant and administrators.",
+      "type": "object",
+      "properties": {
+        "verificationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "claimantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hiddenMarkAnswer": { "type": "string", "maxLength": 800 },
+        "distinctiveFeatureAnswer": { "type": "string", "maxLength": 800 },
+        "proofOfPurchaseNote": { "type": "string", "maxLength": 800 },
+        "privateDetailAnswer": { "type": "string", "maxLength": 800 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["verificationId", "claimantId", "hiddenMarkAnswer", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private thread between claimant and finder for a matched item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemTitle": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["active", "reported", "blocked", "closed"] },
+        "lastMessage": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "matchId", "status", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual message inside a private conversation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "conversationId", "senderId", "message", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification alert for a specific user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "maxLength": 60 },
+        "relatedItemId": { "type": "string", "maxLength": 128 },
+        "readStatus": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "message", "type", "readStatus", "createdAt"]
+    },
+    "RecoveryCase": {
+      "title": "RecoveryCase",
+      "description": "End-to-end item recovery coordination and handover state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "claimantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "finderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recoveryStatus": { "type": "string", "enum": ["potential_match_found", "match_accepted", "ownership_verification", "verification_completed", "handover_proposed", "handover_confirmed", "item_recovered", "case_closed"] },
+        "claimantConfirmed": { "type": "boolean" },
+        "finderConfirmed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "matchId", "claimantId", "finderId", "recoveryStatus", "claimantConfirmed", "finderConfirmed", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and workflow audit trail entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 100 },
+        "resourceType": { "type": "string", "maxLength": 60 },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorId", "action", "resourceType", "resourceId", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Public member profiles (no PII)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only PII and notification preferences."
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/Item" },
+      "description": "Publicly safe lost & found item reports."
+    },
+    "/item_secrets/{itemId}": {
+      "schema": { "$ref": "#/entities/ItemSecret" },
+      "description": "Confidential serial numbers, wallet contents, private marks, and exact storage locations."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/Match" },
+      "description": "AI-scored compatibility matches between lost and found items."
+    },
+    "/verifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/Verification" },
+      "description": "Ownership verification workflow records."
+    },
+    "/verifications/{verificationId}/claimant_secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/ClaimantSecret" },
+      "description": "Claimant-only private ownership answers isolated from finders."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private messaging threads between matched parties."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Messages inside a conversation."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-scoped notifications."
+    },
+    "/recovery_cases/{caseId}": {
+      "schema": { "$ref": "#/entities/RecoveryCase" },
+      "description": "End-to-end recovery coordination cases."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit trail for security and admin oversight."
+    }
+  }
+}

@@ -1,0 +1,575 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Helpers
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'sangativaishnavi@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringArray(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 2000));
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['id', 'name', 'role', 'accountStatus', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'name', 'avatar', 'role', 'accountStatus', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isBoundedString(data.name, 1, 100) &&
+        (!('avatar' in data) || isBoundedString(data.avatar, 0, 500)) &&
+        data.role in ['member', 'moderator', 'admin'] &&
+        data.accountStatus in ['active', 'suspended', 'flagged'] &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['userId', 'email', 'preferredContact', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'email', 'phone', 'preferredContact', 'emailNotifications', 'matchAlerts', 'verificationAlerts', 'blockedUsers', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        isBoundedString(data.email, 3, 200) &&
+        (!('phone' in data) || isBoundedString(data.phone, 0, 40)) &&
+        data.preferredContact in ['in_app', 'email'] &&
+        (!('emailNotifications' in data) || data.emailNotifications is bool) &&
+        (!('matchAlerts' in data) || data.matchAlerts is bool) &&
+        (!('verificationAlerts' in data) || data.verificationAlerts is bool) &&
+        (!('blockedUsers' in data) || (data.blockedUsers is list && data.blockedUsers.size() <= 50)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidItem(data) {
+      return data.keys().hasAll(['id', 'userId', 'userDisplayName', 'itemType', 'title', 'description', 'category', 'location', 'eventDate', 'status', 'publicListing', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'userDisplayName', 'itemType', 'title', 'description', 'category',
+          'color', 'brand', 'distinctiveFeatures', 'images', 'location', 'city', 'state', 'country',
+          'latitude', 'longitude', 'eventDate', 'eventTime', 'aiMetadata', 'status', 'publicListing',
+          'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        isBoundedString(data.userDisplayName, 1, 100) &&
+        data.itemType in ['lost', 'found'] &&
+        isBoundedString(data.title, 2, 140) &&
+        isBoundedString(data.description, 5, 2500) &&
+        isBoundedString(data.category, 2, 60) &&
+        (!('color' in data) || isBoundedString(data.color, 0, 60)) &&
+        (!('brand' in data) || isBoundedString(data.brand, 0, 80)) &&
+        (!('distinctiveFeatures' in data) || isBoundedString(data.distinctiveFeatures, 0, 600)) &&
+        (!('images' in data) || isValidStringArray(data.images, 5)) &&
+        isBoundedString(data.location, 2, 200) &&
+        (!('city' in data) || isBoundedString(data.city, 0, 100)) &&
+        (!('state' in data) || isBoundedString(data.state, 0, 100)) &&
+        (!('country' in data) || isBoundedString(data.country, 0, 100)) &&
+        (!('latitude' in data) || data.latitude is number) &&
+        (!('longitude' in data) || data.longitude is number) &&
+        isBoundedString(data.eventDate, 4, 20) &&
+        (!('eventTime' in data) || isBoundedString(data.eventTime, 0, 20)) &&
+        (!('aiMetadata' in data) || data.aiMetadata is map) &&
+        data.status in ['open', 'matched', 'verifying', 'recovered', 'closed', 'flagged'] &&
+        data.publicListing is bool &&
+        (!('isDemo' in data) || data.isDemo is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidItemSecret(data) {
+      return data.keys().hasAll(['itemId', 'userId', 'updatedAt']) &&
+        data.keys().hasOnly(['itemId', 'userId', 'serialNumber', 'documentNumber', 'walletContents', 'privateMarks', 'custodyStatus', 'exactStorageLocation', 'contactPreference', 'updatedAt']) &&
+        isValidId(data.itemId) &&
+        isValidId(data.userId) &&
+        (!('serialNumber' in data) || isBoundedString(data.serialNumber, 0, 120)) &&
+        (!('documentNumber' in data) || isBoundedString(data.documentNumber, 0, 120)) &&
+        (!('walletContents' in data) || isBoundedString(data.walletContents, 0, 500)) &&
+        (!('privateMarks' in data) || isBoundedString(data.privateMarks, 0, 600)) &&
+        (!('custodyStatus' in data) || isBoundedString(data.custodyStatus, 0, 120)) &&
+        (!('exactStorageLocation' in data) || isBoundedString(data.exactStorageLocation, 0, 300)) &&
+        (!('contactPreference' in data) || isBoundedString(data.contactPreference, 0, 100)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasAll(['id', 'lostItemId', 'foundItemId', 'lostOwnerId', 'foundOwnerId', 'overallScore', 'classification', 'matchStatus', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'lostItemId', 'foundItemId', 'lostOwnerId', 'foundOwnerId',
+          'imageScore', 'descriptionScore', 'categoryScore', 'colorScore', 'featureScore', 'locationScore', 'timeScore',
+          'overallScore', 'classification', 'matchStatus', 'explanation', 'agentTimeline', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.lostItemId) &&
+        isValidId(data.foundItemId) &&
+        isValidId(data.lostOwnerId) &&
+        isValidId(data.foundOwnerId) &&
+        data.overallScore is number && data.overallScore >= 0 && data.overallScore <= 100 &&
+        data.classification in ['Very Strong Match', 'Strong Match', 'Possible Match', 'Low Confidence'] &&
+        data.matchStatus in ['pending', 'accepted', 'rejected', 'verifying', 'verified', 'reported'] &&
+        (!('explanation' in data) || isBoundedString(data.explanation, 0, 1000)) &&
+        (!('agentTimeline' in data) || (data.agentTimeline is list && data.agentTimeline.size() <= 12)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVerification(data) {
+      return data.keys().hasAll(['id', 'matchId', 'claimantId', 'finderId', 'verificationStatus', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'matchId', 'claimantId', 'finderId', 'verificationStatus', 'aiSummary', 'consistencyScore', 'flagged', 'adminDecision', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.matchId) &&
+        isValidId(data.claimantId) &&
+        isValidId(data.finderId) &&
+        data.verificationStatus in ['Not Started', 'Pending', 'Additional Information Required', 'Under Review', 'Verified', 'Rejected'] &&
+        (!('aiSummary' in data) || isBoundedString(data.aiSummary, 0, 1000)) &&
+        (!('consistencyScore' in data) || (data.consistencyScore is number && data.consistencyScore >= 0 && data.consistencyScore <= 100)) &&
+        (!('flagged' in data) || data.flagged is bool) &&
+        (!('adminDecision' in data) || isBoundedString(data.adminDecision, 0, 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClaimantSecret(data) {
+      return data.keys().hasAll(['verificationId', 'claimantId', 'hiddenMarkAnswer', 'updatedAt']) &&
+        data.keys().hasOnly(['verificationId', 'claimantId', 'hiddenMarkAnswer', 'distinctiveFeatureAnswer', 'proofOfPurchaseNote', 'privateDetailAnswer', 'updatedAt']) &&
+        isValidId(data.verificationId) &&
+        isValidId(data.claimantId) &&
+        isBoundedString(data.hiddenMarkAnswer, 1, 800) &&
+        (!('distinctiveFeatureAnswer' in data) || isBoundedString(data.distinctiveFeatureAnswer, 0, 800)) &&
+        (!('proofOfPurchaseNote' in data) || isBoundedString(data.proofOfPurchaseNote, 0, 800)) &&
+        (!('privateDetailAnswer' in data) || isBoundedString(data.privateDetailAnswer, 0, 800)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['id', 'matchId', 'participantIds', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'matchId', 'itemTitle', 'participantIds', 'status', 'lastMessage', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.matchId) &&
+        (!('itemTitle' in data) || isBoundedString(data.itemTitle, 0, 140)) &&
+        data.participantIds is list && data.participantIds.size() == 2 &&
+        data.status in ['active', 'reported', 'blocked', 'closed'] &&
+        (!('lastMessage' in data) || isBoundedString(data.lastMessage, 0, 400)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['id', 'conversationId', 'senderId', 'senderName', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'conversationId', 'senderId', 'senderName', 'message', 'attachmentUrl', 'readBy', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.conversationId) &&
+        isValidId(data.senderId) &&
+        isBoundedString(data.senderName, 1, 100) &&
+        isBoundedString(data.message, 1, 2000) &&
+        (!('attachmentUrl' in data) || isBoundedString(data.attachmentUrl, 0, 1000)) &&
+        (!('readBy' in data) || (data.readBy is list && data.readBy.size() <= 2)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'message', 'type', 'readStatus', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'title', 'message', 'type', 'relatedItemId', 'actionRoute', 'readStatus', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        isBoundedString(data.title, 1, 160) &&
+        isBoundedString(data.message, 1, 500) &&
+        isBoundedString(data.type, 1, 60) &&
+        (!('relatedItemId' in data) || isBoundedString(data.relatedItemId, 0, 128)) &&
+        (!('actionRoute' in data) || isBoundedString(data.actionRoute, 0, 120)) &&
+        data.readStatus is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRecoveryCase(data) {
+      return data.keys().hasAll(['id', 'matchId', 'claimantId', 'finderId', 'recoveryStatus', 'claimantConfirmed', 'finderConfirmed', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'matchId', 'claimantId', 'finderId', 'recoveryStatus',
+          'proposedHandover', 'claimantConfirmed', 'finderConfirmed', 'feedback', 'closedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.matchId) &&
+        isValidId(data.claimantId) &&
+        isValidId(data.finderId) &&
+        data.recoveryStatus in ['potential_match_found', 'match_accepted', 'ownership_verification', 'verification_completed', 'handover_proposed', 'handover_confirmed', 'item_recovered', 'case_closed'] &&
+        (!('proposedHandover' in data) || data.proposedHandover is map) &&
+        data.claimantConfirmed is bool &&
+        data.finderConfirmed is bool &&
+        (!('feedback' in data) || isBoundedString(data.feedback, 0, 800)) &&
+        (!('closedAt' in data) || data.closedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorId', 'action', 'resourceType', 'resourceId', 'timestamp']) &&
+        data.keys().hasOnly(['id', 'actorId', 'actorName', 'action', 'resourceType', 'resourceId', 'details', 'timestamp']) &&
+        isValidId(data.id) &&
+        isValidId(data.actorId) &&
+        (!('actorName' in data) || isBoundedString(data.actorName, 0, 100)) &&
+        isBoundedString(data.action, 2, 100) &&
+        isBoundedString(data.resourceType, 2, 60) &&
+        isBoundedString(data.resourceId, 1, 128) &&
+        (!('details' in data) || isBoundedString(data.details, 0, 600)) &&
+        data.timestamp is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Admins Registry
+    // ---------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Users (Split Collection: Public Profile + Isolated Private PII)
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.id == request.auth.uid);
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserPublic(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().id == userId &&
+        incoming().role == 'member' &&
+        incoming().accountStatus == 'active' &&
+        incoming().createdAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserPublic(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().accountStatus == existing().accountStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatar', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+
+      match /private/{docId} {
+        allow get, list: if isOwner(userId) || isAdmin();
+        allow create: if isSignedIn() &&
+          isValidId(userId) && isValidId(docId) &&
+          isValidUserPrivate(incoming()) &&
+          isOwner(userId) &&
+          incoming().userId == userId &&
+          incoming().updatedAt == request.time;
+        allow update: if isSignedIn() &&
+          isValidId(userId) && isValidId(docId) &&
+          isValidUserPrivate(incoming()) &&
+          incoming().userId == existing().userId &&
+          (isOwner(userId) || isAdmin()) &&
+          incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Items (Publicly safe listing; secrets isolated in /item_secrets)
+    // ---------------------------------------------------------
+    match /items/{itemId} {
+      allow get: if isValidId(itemId) && (
+        existing().publicListing == true ||
+        (isSignedIn() && (existing().userId == request.auth.uid || isAdmin()))
+      );
+      allow list: if existing().publicListing == true ||
+        (isSignedIn() && (existing().userId == request.auth.uid || isAdmin()));
+      allow create: if isVerified() &&
+        isValidId(itemId) &&
+        isValidItem(incoming()) &&
+        incoming().id == itemId &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(itemId) &&
+        isValidItem(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && existing().status != 'closed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'color', 'brand', 'distinctiveFeatures', 'images', 'location', 'city', 'state', 'country', 'latitude', 'longitude', 'eventDate', 'eventTime', 'aiMetadata', 'status', 'publicListing', 'updatedAt']))
+        );
+      allow delete: if isValidId(itemId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+    }
+
+    match /item_secrets/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(itemId) &&
+        isValidItemSecret(incoming()) &&
+        incoming().itemId == itemId &&
+        incoming().userId == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(itemId) &&
+        isValidItemSecret(incoming()) &&
+        incoming().itemId == existing().itemId &&
+        incoming().userId == existing().userId &&
+        incoming().updatedAt == request.time &&
+        (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(itemId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+    }
+
+    // ---------------------------------------------------------
+    // Matches
+    // ---------------------------------------------------------
+    match /matches/{matchId} {
+      allow get: if isSignedIn() && isValidId(matchId) && (
+        existing().lostOwnerId == request.auth.uid ||
+        existing().foundOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().lostOwnerId == request.auth.uid ||
+        existing().foundOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() &&
+        isValidId(matchId) &&
+        isValidMatch(incoming()) &&
+        incoming().id == matchId &&
+        (incoming().lostOwnerId == request.auth.uid || incoming().foundOwnerId == request.auth.uid || isAdmin()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(matchId) &&
+        isValidMatch(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().lostItemId == existing().lostItemId &&
+        incoming().foundItemId == existing().foundItemId &&
+        incoming().lostOwnerId == existing().lostOwnerId &&
+        incoming().foundOwnerId == existing().foundOwnerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          ((existing().lostOwnerId == request.auth.uid || existing().foundOwnerId == request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['matchStatus', 'agentTimeline', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Verifications & Isolated Claimant Secrets
+    // ---------------------------------------------------------
+    match /verifications/{verificationId} {
+      allow get: if isSignedIn() && isValidId(verificationId) && (
+        existing().claimantId == request.auth.uid ||
+        existing().finderId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().claimantId == request.auth.uid ||
+        existing().finderId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() &&
+        isValidId(verificationId) &&
+        isValidVerification(incoming()) &&
+        incoming().id == verificationId &&
+        incoming().claimantId == request.auth.uid &&
+        incoming().verificationStatus in ['Not Started', 'Pending', 'Under Review'] &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(verificationId) &&
+        isValidVerification(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().matchId == existing().matchId &&
+        incoming().claimantId == existing().claimantId &&
+        incoming().finderId == existing().finderId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().claimantId == request.auth.uid &&
+            !(existing().verificationStatus in ['Verified', 'Rejected']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'aiSummary', 'consistencyScore', 'flagged', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+
+      match /claimant_secrets/{secretId} {
+        allow get, list: if isSignedIn() && (existing().claimantId == request.auth.uid || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(verificationId) && isValidId(secretId) &&
+          isValidClaimantSecret(incoming()) &&
+          incoming().verificationId == verificationId &&
+          incoming().claimantId == request.auth.uid &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(verificationId) && isValidId(secretId) &&
+          isValidClaimantSecret(incoming()) &&
+          incoming().verificationId == existing().verificationId &&
+          incoming().claimantId == existing().claimantId &&
+          (existing().claimantId == request.auth.uid || isAdmin()) &&
+          incoming().updatedAt == request.time;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Conversations & Messages (Master Gate Pattern)
+    // ---------------------------------------------------------
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn() && isValidId(conversationId) && (
+        request.auth.uid in existing().participantIds || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        request.auth.uid in existing().participantIds || isAdmin()
+      );
+      allow create: if isVerified() &&
+        isValidId(conversationId) &&
+        isValidConversation(incoming()) &&
+        incoming().id == conversationId &&
+        request.auth.uid in incoming().participantIds &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(conversationId) &&
+        isValidConversation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().participantIds == existing().participantIds &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (request.auth.uid in existing().participantIds &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastMessage', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        allow get, list: if isSignedIn() && (
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds ||
+          isAdmin()
+        );
+        allow create: if isVerified() &&
+          isValidId(conversationId) && isValidId(messageId) &&
+          isValidMessage(incoming()) &&
+          incoming().id == messageId &&
+          incoming().conversationId == conversationId &&
+          incoming().senderId == request.auth.uid &&
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds &&
+          incoming().createdAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(conversationId) && isValidId(messageId) &&
+          isValidMessage(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().senderId == existing().senderId &&
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['readBy']);
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Notifications
+    // ---------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow get, list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().id == notificationId &&
+        incoming().createdAt == request.time &&
+        (incoming().userId == request.auth.uid || isAdmin());
+      allow update: if isVerified() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (existing().userId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['readStatus']);
+      allow delete: if isValidId(notificationId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+    }
+
+    // ---------------------------------------------------------
+    // Recovery Cases
+    // ---------------------------------------------------------
+    match /recovery_cases/{caseId} {
+      allow get, list: if isSignedIn() && (
+        existing().claimantId == request.auth.uid ||
+        existing().finderId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() &&
+        isValidId(caseId) &&
+        isValidRecoveryCase(incoming()) &&
+        incoming().id == caseId &&
+        (incoming().claimantId == request.auth.uid || incoming().finderId == request.auth.uid || isAdmin()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(caseId) &&
+        isValidRecoveryCase(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().matchId == existing().matchId &&
+        incoming().claimantId == existing().claimantId &&
+        incoming().finderId == existing().finderId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().recoveryStatus != 'case_closed' && (
+            (existing().claimantId == request.auth.uid &&
+              incoming().finderConfirmed == existing().finderConfirmed &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['recoveryStatus', 'proposedHandover', 'claimantConfirmed', 'feedback', 'closedAt', 'updatedAt'])) ||
+            (existing().finderId == request.auth.uid &&
+              incoming().claimantConfirmed == existing().claimantConfirmed &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['recoveryStatus', 'proposedHandover', 'finderConfirmed', 'closedAt', 'updatedAt']))
+          ))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Audit Logs (Append-only)
+    // ---------------------------------------------------------
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().actorId == request.auth.uid &&
+        incoming().timestamp == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
